@@ -1,8 +1,8 @@
 package com.github.mictaege.arete_ktx
 
 import com.github.mictaege.arete.*
-import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.Extension
 import kotlin.reflect.KClass
 
 /** A node in the Kotlin DSL spec tree. */
@@ -12,17 +12,15 @@ class KtxNode(
     val annotations: MutableMap<Class<out Annotation>, Map<String, Any?>> = mutableMapOf(),
     val children: MutableList<KtxNode> = mutableListOf(),
     val body: (() -> Unit)? = null,
-    var preBody: (() -> Unit)? = null,
+    var beforeAllHook: (StepBodyScope.() -> Unit)? = null,
+    var beforeEachHook: (StepBodyScope.() -> Unit)? = null,
+    var afterEachHook: (StepBodyScope.() -> Unit)? = null,
+    var afterAllHook: (StepBodyScope.() -> Unit)? = null,
     var disabledReason: String? = null,
-    var screenshot: ScreenshotConfig? = null,
     val narrativeAttachments: MutableList<Triple<String, String, ByteArray>> = mutableListOf(),
+    val extensions: MutableList<Extension> = mutableListOf(),
 ) {
 
-    class ScreenshotConfig(
-        val takeWhen: Set<com.github.mictaege.arete.ScreenshotTaker.TestResult>,
-        val bytes: () -> ByteArray,
-        val extension: String = "png",
-    )
     fun annotate(annotation: Class<out Annotation>, attrs: Map<String, Any?>) {
         annotations[annotation] = attrs
     }
@@ -34,10 +32,10 @@ internal fun String.prefixed(prefix: String): String =
 /** An external reference of a node: either a composed annotation (e.g. `@GithubRef("14")`) or a plain `@Ref`. */
 sealed interface KtxRef
 data class AnnotationRef(val annotation: KClass<out Annotation>, val value: String) : KtxRef
-data class PlainRef(val value: String, val url: String = "") : KtxRef
+data class PlainRef(val value: String, val url: String = "", val project: String = "") : KtxRef
 
 fun ref(annotation: KClass<out Annotation>, value: String) = AnnotationRef(annotation, value)
-fun ref(value: String, url: String = "") = PlainRef(value, url)
+fun ref(value: String, url: String = "", project: String = "") = PlainRef(value, url, project)
 
 internal fun String.capitalizedFirst(): String =
     if (isEmpty()) this else first().uppercaseChar() + substring(1)
@@ -59,25 +57,49 @@ abstract class KtxScope {
         t.annotate(org.junit.jupiter.api.Disabled::class.java, mapOf("value" to reason))
         if (hidden) t.annotate(com.github.mictaege.arete.HiddenIfDisabled::class.java, emptyMap())
     }
+
+    /** Register JUnit Jupiter [Extension] classes declaratively on the enclosing container
+     *  (like Java's `@ExtendWith`). Each class is instantiated via its no-arg constructor.
+     *  Extensions apply to this container's whole subtree; child registrations add to
+     *  (not replace) parent ones. */
+    fun extendWith(vararg ext: KClass<out Extension>) {
+        target?.extensions?.addAll(ext.map { it.java.getDeclaredConstructor().newInstance() })
+    }
+
+    /** Register a JUnit Jupiter [Extension] programmatically on the enclosing container
+     *  (like Java's `@RegisterExtension`, allowing configured instances). */
+    fun registerExtension(ext: Extension) {
+        target?.extensions?.add(ext)
+    }
+
+    /** Run [block] once before this container's children (like JUnit `@BeforeAll`).
+     *  Single slot: a second call replaces the first. */
+    fun beforeAll(block: StepBodyScope.() -> Unit) {
+        target?.beforeAllHook = block
+    }
+
+    /** Run [block] around every executable leaf in this container's subtree
+     *  (like JUnit `@BeforeEach`). Single slot: a second call replaces the first. */
+    fun beforeEach(block: StepBodyScope.() -> Unit) {
+        target?.beforeEachHook = block
+    }
+
+    /** Run [block] after every executable leaf in this container's subtree, even when the leaf
+     *  fails (like JUnit `@AfterEach`). Single slot: a second call replaces the first. */
+    fun afterEach(block: StepBodyScope.() -> Unit) {
+        target?.afterEachHook = block
+    }
+
+    /** Run [block] once after this container's children, even when a child failed
+     *  (like JUnit `@AfterAll`). Single slot: a second call replaces the first. */
+    fun afterAll(block: StepBodyScope.() -> Unit) {
+        target?.afterAllHook = block
+    }
 }
 
 /** Scope of a container node (spec, feature, scenario, describe, journey): documentable. */
 @AreteKtxDsl
 abstract class DocumentedScope : KtxScope() {
-    /** Take a screenshot of every step whose result is in [takeWhen] (default: failures). */
-    fun screenshots(
-        takeWhen: Set<com.github.mictaege.arete.ScreenshotTaker.TestResult> =
-            setOf(com.github.mictaege.arete.ScreenshotTaker.TestResult.FAILURE),
-        bytes: () -> ByteArray,
-    ) {
-        target?.screenshot = KtxNode.ScreenshotConfig(takeWhen, bytes)
-    }
-
-    /** Take screenshots using an arete [com.github.mictaege.arete.ScreenshotTaker], like the Java ScreenshotExtension. */
-    fun screenshots(taker: com.github.mictaege.arete.ScreenshotTaker) {
-        target?.screenshot = KtxNode.ScreenshotConfig(taker.takeWhen(), { taker.imageBytes }, taker.fileExtension)
-    }
-
     /**
      * Attach a file to the narrative of the enclosing node (like Java's NarrativeContext.attach).
      * Called at DSL definition time, so the attachment is queued on the node and published when the
@@ -113,9 +135,9 @@ abstract class DocumentedScope : KtxScope() {
         val plain = refs.filterIsInstance<PlainRef>()
         when (plain.size) {
             0 -> {}
-            1 -> t.annotations[Ref::class.java] = mapOf("value" to plain[0].value, "url" to plain[0].url)
+            1 -> t.annotations[Ref::class.java] = mapOf("value" to plain[0].value, "url" to plain[0].url, "project" to plain[0].project)
             else -> t.annotations[Refs::class.java] = mapOf(
-                "value" to plain.map { mapOf("value" to it.value, "url" to it.url) }.toTypedArray()
+                "value" to plain.map { mapOf("value" to it.value, "url" to it.url, "project" to it.project) }.toTypedArray()
             )
         }
         tags.forEach { t.annotations[it.java] = emptyMap() }
@@ -137,7 +159,7 @@ abstract class ExamplesScope : DocumentedScope() {
             )
             container.children.add(
                 KtxNode("example", display, mutableMapOf(Examples::class.java to emptyMap()),
-                    body = { StepBodyScope().apply { test(row.map { (it as? KtxExampleParam<*>)?.value ?: it }) } })
+                    body = { StepBodyScope().apply { test(row.drop(1).map { (it as? KtxExampleParam<*>)?.value ?: it }) } })
             )
         }
         add(container)
@@ -224,7 +246,8 @@ class SpecScope : DocumentedScope() {
             val variants = scope.nodes.mapNotNull { it.annotations[Step::class.java]?.get("variant") as? String }.distinct()
             variants.forEach { variant ->
                 val vNode = KtxNode("journey", "Variant: $variant", mutableMapOf(Journey::class.java to mapOf("desc" to "Variant: $variant")))
-                vNode.preBody = scope.beforeVariant
+                vNode.beforeAllHook = scope.beforeVariant
+                vNode.afterAllHook = scope.afterVariant
                 (common + scope.nodes.filter { it.annotations[Step::class.java]?.get("variant") == variant })
                     .sortedBy { it.annotations[Step::class.java]?.get("order") as? Int ?: 0 }
                     .forEach { vNode.children.add(it) }
@@ -240,9 +263,13 @@ class SpecScope : DocumentedScope() {
 }
 
 class VariableJourneyScope : DocumentedScope() {
-    var beforeVariant: (() -> Unit)? = null
+    var beforeVariant: (StepBodyScope.() -> Unit)? = null
+    var afterVariant: (StepBodyScope.() -> Unit)? = null
     private var orderCounter = 0
-    fun beforeVariant(block: () -> Unit) { beforeVariant = block }
+    /** Run [block] before all steps of each variant (like Java's `@BeforeVariant`). */
+    fun beforeVariant(block: StepBodyScope.() -> Unit) { beforeVariant = block }
+    /** Run [block] after all steps of each variant (like Java's `@AfterVariant`). */
+    fun afterVariant(block: StepBodyScope.() -> Unit) { afterVariant = block }
     fun step(name: String = "", phase: String? = null, variant: String? = null, block: StepBodyScope.() -> Unit) {
         val order = ++orderCounter
         val attrs = mutableMapOf<String, Any?>("order" to order, "value" to order)
@@ -320,6 +347,7 @@ interface ExampleScopeMixin {
 class ExampleSourceScope : ExampleScopeMixin {
     val rows = mutableListOf<List<Any?>>()
     fun example(label: String, vararg params: KtxExampleParam<*>) { rows.add(listOf(label) + params.toList()) }
+    fun example(vararg params: KtxExampleParam<*>) { example(label = "{0}) ", params = params) }
 }
 
 @AreteKtxDsl
@@ -366,7 +394,6 @@ open class Spec(definition: Spec.() -> Unit) {
     }
 
     @Test
-    @Order(Int.MAX_VALUE)
     fun `spec run finished`() {}
 
     fun spec(
