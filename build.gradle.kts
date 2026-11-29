@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "io.github.mictaege"
-version = "2026.9"
+version = "2026.10"
 
 tasks.wrapper {
     gradleVersion = "9.8.2"
@@ -23,7 +23,7 @@ repositories {
 
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
-    api("io.github.mictaege:arete:2026.8")
+    api("io.github.mictaege:arete:${project.version}")
     implementation("org.junit.jupiter:junit-jupiter-api:6.1.3")
     implementation("org.junit.platform:junit-platform-engine:6.1.3")
 
