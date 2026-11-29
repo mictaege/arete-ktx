@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.10
+
+- Fix cross-family dependency versions: reference shared version via project.version instead of hardcoded literals (2026.9 POMs pointed at 2026.8)
+
+# Changelog
+
 ## 2026.9
 
 - Add JUnit extension support to Kotlin DSL (`extendWith`/`registerExtension`)
