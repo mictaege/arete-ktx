@@ -23,7 +23,7 @@ repositories {
 
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib")
-    api("io.github.mictaege:arete:2026.8")
+    api("io.github.mictaege:arete:${project.version}")
     implementation("org.junit.jupiter:junit-jupiter-api:6.1.3")
     implementation("org.junit.platform:junit-platform-engine:6.1.3")
 
