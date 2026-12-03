@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.11
+
+- Add `delimiter` parameter to `ref(...)` DSL for full `<project><delimiter><value>` ref labels
+
 ## 2026.10
 
 - Fix cross-family dependency versions: reference shared version via project.version instead of hardcoded literals (2026.9 POMs pointed at 2026.8)
