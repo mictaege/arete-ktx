@@ -213,39 +213,38 @@ class StepBodyScope {
 
 class SpecScope : DocumentedScope() {
     fun feature(name: String, block: FeatureScope.() -> Unit) {
-        val node = KtxNode("feature", name.prefixed("Feature: "), mutableMapOf(Feature::class.java to mapOf("desc" to name)))
+        val node = KtxNode("feature", name.prefixed("Feature: "), mutableMapOf(Feature::class.java to mapOf<String, Any?>()))
         FeatureScope().apply { target = node; block() }.nodes.forEach { node.children.add(it) }
         add(node)
     }
 
     fun scenario(name: String, block: ScenarioScope.() -> Unit) {
-        val attrs = mutableMapOf<String, Any?>("desc" to name)
-        val node = KtxNode("scenario", name.prefixed("Scenario: "), mutableMapOf(Scenario::class.java to attrs))
+        val node = KtxNode("scenario", name.prefixed("Scenario: "), mutableMapOf(Scenario::class.java to mapOf<String, Any?>()))
         ScenarioScope().apply { target = node; block() }.ordered().forEach { node.children.add(it) }
         add(node)
     }
 
     fun describe(name: String, block: DescribeScope.() -> Unit) {
-        val node = KtxNode("describe", name.prefixed("Describe: "), mutableMapOf(Describe::class.java to mapOf("desc" to name)))
+        val node = KtxNode("describe", name.prefixed("Describe: "), mutableMapOf(Describe::class.java to mapOf<String, Any?>()))
         DescribeScope().apply { target = node; block() }.nodes.forEach { node.children.add(it) }
         add(node)
     }
 
     fun journey(name: String, block: JourneyScope.() -> Unit) {
-        val node = KtxNode("journey", name.prefixed("Journey: "), mutableMapOf(Journey::class.java to mapOf("desc" to name)))
+        val node = KtxNode("journey", name.prefixed("Journey: "), mutableMapOf(Journey::class.java to mapOf<String, Any?>()))
         JourneyScope().apply { target = node; block() }.nodes.sortedBy { it.annotations[Step::class.java]?.get("order") as? Int ?: 0 }
             .forEach { node.children.add(it) }
         add(node)
     }
 
     fun variableJourney(name: String, block: VariableJourneyScope.() -> Unit) {
-        val node = KtxNode("variableJourney", name.prefixed("Journey: "), mutableMapOf(VariableJourney::class.java to mapOf("desc" to name)))
+        val node = KtxNode("variableJourney", name.prefixed("Journey: "), mutableMapOf(VariableJourney::class.java to mapOf<String, Any?>()))
         VariableJourneyScope().apply { target = node; block() }.let { scope ->
             // group steps by variant: steps without variant run in every variant
             val common = scope.nodes.filter { (it.annotations[Step::class.java]?.get("variant") as? String).isNullOrEmpty() }
             val variants = scope.nodes.mapNotNull { it.annotations[Step::class.java]?.get("variant") as? String }.distinct()
             variants.forEach { variant ->
-                val vNode = KtxNode("journey", "Variant: $variant", mutableMapOf(Journey::class.java to mapOf("desc" to "Variant: $variant")))
+                val vNode = KtxNode("journey", "Variant: $variant", mutableMapOf(Journey::class.java to mapOf<String, Any?>()))
                 vNode.beforeAllHook = scope.beforeVariant
                 vNode.afterAllHook = scope.afterVariant
                 (common + scope.nodes.filter { it.annotations[Step::class.java]?.get("variant") == variant })
@@ -283,14 +282,14 @@ class VariableJourneyScope : DocumentedScope() {
 class FeatureScope : ExamplesScope() {
     fun scenario(name: String, block: ScenarioScope.() -> Unit) {
         val annotations: MutableMap<Class<out Annotation>, Map<String, Any?>> =
-            mutableMapOf(Scenario::class.java to mapOf("desc" to name))
+            mutableMapOf(Scenario::class.java to mapOf<String, Any?>())
         val node = KtxNode("scenario", name.prefixed("Scenario: "), annotations)
         ScenarioScope().apply { target = node; block() }.ordered().forEach { node.children.add(it) }
         add(node)
     }
 
     fun journey(name: String, block: JourneyScope.() -> Unit) {
-        val node = KtxNode("journey", name.prefixed("Journey: "), mutableMapOf(Journey::class.java to mapOf("desc" to name)))
+        val node = KtxNode("journey", name.prefixed("Journey: "), mutableMapOf(Journey::class.java to mapOf<String, Any?>()))
         JourneyScope().apply { target = node; block() }.nodes.sortedBy { it.annotations[Step::class.java]?.get("order") as? Int ?: 0 }
             .forEach { node.children.add(it) }
         add(node)
@@ -300,8 +299,11 @@ class FeatureScope : ExamplesScope() {
 class ScenarioScope : ExamplesScope() {
     private var seqCounter = 0
     private val stepCounters = mutableMapOf<String, Int>()
+    private var lastStepType: String? = null
 
     private fun stepPrefix(kind: String, type: String): String {
+        if (lastStepType != null && lastStepType != type) stepCounters.clear()
+        lastStepType = type
         val step = (stepCounters[type] ?: 0) + 1
         stepCounters[type] = step
         return if (step == 1) "$kind " else "And "
@@ -360,7 +362,7 @@ class ExampleGridScope : ExampleScopeMixin {
 
 class DescribeScope : ExamplesScope() {
     fun describe(name: String, block: DescribeScope.() -> Unit) {
-        val node = KtxNode("describe", name.prefixed("Describe: "), mutableMapOf(Describe::class.java to mapOf("desc" to name)))
+        val node = KtxNode("describe", name.prefixed("Describe: "), mutableMapOf(Describe::class.java to mapOf<String, Any?>()))
         DescribeScope().apply { target = node; block() }.nodes.forEach { node.children.add(it) }
         add(node)
     }
@@ -408,7 +410,7 @@ fun spec(
     desc: String,
     block: SpecScope.() -> Unit,
 ): KtxNode {
-    val node = KtxNode("spec", desc, mutableMapOf(com.github.mictaege.arete.Spec::class.java to mapOf("desc" to desc)))
+    val node = KtxNode("spec", desc, mutableMapOf(com.github.mictaege.arete.Spec::class.java to mapOf<String, Any?>()))
     SpecScope().apply { target = node; block() }.nodes.forEach { node.children.add(it) }
     return node
 }
