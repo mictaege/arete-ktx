@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12
+
+- Count consecutive same-type steps for the Given/When/Then/And prefix (matches Java seq/step semantics)
+- Do not duplicate the display name into the annotation desc
+
 ## 2026.11
 
 - Add `delimiter` parameter to `ref(...)` DSL for full `<project><delimiter><value>` ref labels
